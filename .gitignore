@@ -1,0 +1,11 @@
+# Backups contain your personal Fortnite config — don't commit them
+backups/
+
+# PowerShell logs
+*-results.txt
+*-results.log
+
+# OS junk
+Thumbs.db
+.DS_Store
+desktop.ini
