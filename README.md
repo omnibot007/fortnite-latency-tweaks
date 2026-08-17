@@ -32,6 +32,9 @@ Three categories of tweaks, all measured on the target hardware:
 | Power plan | **Balanced** (+ PCIe ASPM off, Wireless max perf) | Counterintuitive but measured: Ultimate Performance was crippling the GPU (23W power cage) and CPU. Switching to Balanced restored full 50W/P0 GPU power AND cut ping max from 241ms to 25ms. |
 | `Win32PrioritySeparation` | 36 (registry DWORD) | Stock is 38. FrameSync Labs measured best 1% lows at 36 using LDAT/CapFrameX across 20 passes. No restart required. |
 | QoS upload shaper | 10 Mbps cap (`FN-UploadShaper`) | Bufferbloat fix. Cable modems have large upstream buffers that spike ping from 30ms to 120ms during any background upload. Capping at 10 Mbps (below typical upload bandwidth) keeps the queue empty. |
+| Audio ducking off | `UserDuckingPreference=3` | Stops Windows from dropping game audio volume 80% when voice chat is active. Footsteps survive voice chat. Independently confirmed by MaxxTopia's efficacy audit. |
+| Power throttling off | `PowerThrottlingOff=1` | Prevents Windows from throttling background processes in a way that can cause stutter when they wake up. |
+| StickyKeys off | `StickyKeys\Flags=506` | Prevents StickyKeys from interrupting gameplay if you hit Shift 5x. Match-ending input interruption prevention. |
 
 ### 3. Wi-Fi adapter (Intel AX201)
 

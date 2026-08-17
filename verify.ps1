@@ -112,4 +112,32 @@ if ($wifi) {
 }
 
 Write-Host ""
+
+# ============================================================
+# Part 6: Audio ducking / Power throttling / StickyKeys
+# ============================================================
+Write-Host "--- Audio ducking / Power throttling / StickyKeys ---" -ForegroundColor Yellow
+
+$duck = (Get-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Multimedia\Audio' -Name 'UserDuckingPreference' -ErrorAction SilentlyContinue).UserDuckingPreference
+if ($duck -eq 3) {
+    Write-Host "  [OK]   UserDuckingPreference=3 (audio ducking off)" -ForegroundColor Green
+} else {
+    Write-Host "  [DIFF] UserDuckingPreference=$duck (want 3)" -ForegroundColor Yellow
+}
+
+$pt = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -Name 'PowerThrottlingOff' -ErrorAction SilentlyContinue).PowerThrottlingOff
+if ($pt -eq 1) {
+    Write-Host "  [OK]   PowerThrottlingOff=1 (power throttling off)" -ForegroundColor Green
+} else {
+    Write-Host "  [DIFF] PowerThrottlingOff=$pt (want 1)" -ForegroundColor Yellow
+}
+
+$sk = (Get-ItemProperty 'HKCU:\Control Panel\Accessibility\StickyKeys' -Name 'Flags' -ErrorAction SilentlyContinue).Flags
+if ($sk -eq '506') {
+    Write-Host "  [OK]   StickyKeys Flags=506 (stickykeys off)" -ForegroundColor Green
+} else {
+    Write-Host "  [DIFF] StickyKeys Flags=$sk (want 506)" -ForegroundColor Yellow
+}
+
+Write-Host ""
 Write-Host "=== Verification complete ===" -ForegroundColor Cyan

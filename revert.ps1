@@ -143,5 +143,21 @@ if ($wifiAdapter) {
 }
 
 Write-Host ""
+
+# ============================================================
+# PART 6: Audio ducking / Power throttling / StickyKeys -> defaults
+# ============================================================
+Write-Host "--- Part 6: Audio ducking / Power throttling / StickyKeys ---" -ForegroundColor Yellow
+
+# Audio ducking -> default (0 = Windows controls)
+try { Set-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Multimedia\Audio' -Name 'UserDuckingPreference' -Value 0 -Type DWord -Force; W-OK "UserDuckingPreference=0 (default)" } catch { W-INFO "Audio ducking: $($_.Exception.Message)" }
+
+# Power throttling -> default (remove key)
+try { Remove-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -Name 'PowerThrottlingOff' -ErrorAction SilentlyContinue; W-OK "PowerThrottlingOff removed (default)" } catch { W-INFO "Power throttling: $($_.Exception.Message)" }
+
+# StickyKeys -> default (Flags=510 = default Windows)
+try { Set-ItemProperty 'HKCU:\Control Panel\Accessibility\StickyKeys' -Name 'Flags' -Value '510' -Type String -Force; W-OK "StickyKeys Flags=510 (default)" } catch { W-INFO "StickyKeys: $($_.Exception.Message)" }
+
+Write-Host ""
 Write-Host "=== REVERT COMPLETE ===" -ForegroundColor Green
 Write-Host ""

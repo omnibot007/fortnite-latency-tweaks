@@ -157,6 +157,29 @@ if (-not $wifiAdapter) {
     }
 }
 
+# ============================================================
+# PART 6: Audio ducking off + Power throttling off + StickyKeys off
+# ============================================================
+Write-Host "--- Part 6: Audio ducking / Power throttling / StickyKeys ---" -ForegroundColor Yellow
+
+# Audio ducking off — stops Windows dropping game audio 80% on voice chat
+$duckPath = 'HKCU:\SOFTWARE\Microsoft\Multimedia\Audio'
+if (-not (Test-Path $duckPath)) { New-Item -Path $duckPath -Force | Out-Null }
+Set-ItemProperty $duckPath -Name 'UserDuckingPreference' -Value 3 -Type DWord -Force
+W-OK "UserDuckingPreference=3 (audio ducking off — footsteps survive voice chat)"
+
+# Power throttling off — prevents background process throttling stutter
+$ptPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling'
+if (-not (Test-Path $ptPath)) { New-Item -Path $ptPath -Force | Out-Null }
+Set-ItemProperty $ptPath -Name 'PowerThrottlingOff' -Value 1 -Type DWord -Force
+W-OK "PowerThrottlingOff=1 (background power throttling disabled)"
+
+# StickyKeys off — prevents match-ending input interruption from Shift 5x
+$skPath = 'HKCU:\Control Panel\Accessibility\StickyKeys'
+if (-not (Test-Path $skPath)) { New-Item -Path $skPath -Force | Out-Null }
+Set-ItemProperty $skPath -Name 'Flags' -Value '506' -Type String -Force
+W-OK "StickyKeys Flags=506 (prevents accidental activation mid-match)"
+
 Write-Host ""
 Write-Host "=== APPLY COMPLETE ===" -ForegroundColor Green
 Write-Host ""
