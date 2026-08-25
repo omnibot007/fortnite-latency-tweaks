@@ -1,4 +1,4 @@
-# verify.ps1 — read back all settings from the live machine to confirm they applied
+﻿# verify.ps1 — read back all settings from the live machine to confirm they applied
 
 $ErrorActionPreference = 'Continue'
 
@@ -17,19 +17,11 @@ if (-not (Test-Path $ini)) {
 } else {
     $checks = @(
         @{ Key = 'LatencyTweak2';                      Want = '1';                  Label = 'Reflex On (not On+Boost)' },
-        @{ Key = 'sg.ResolutionQuality';               Want = '100';                Label = '3D Resolution 100%' },
-        @{ Key = 'NeverUpscaledResolutionQuality';     Want = '100.000000';         Label = 'NeverUpscaled 100%' },
-        @{ Key = 'DesiredScreenWidth';                 Want = '1920';               Label = 'Render width 1920' },
-        @{ Key = 'DesiredScreenHeight';                Want = '1080';               Label = 'Render height 1080' },
-        @{ Key = 'LastUserConfirmedDesiredScreenWidth'; Want = '1920';              Label = 'Confirmed width 1920' },
-        @{ Key = 'LastUserConfirmedDesiredScreenHeight'; Want = '1080';             Label = 'Confirmed height 1080' },
         @{ Key = 'FrontendFrameRateLimit';             Want = '60';                 Label = 'Lobby cap 60' },
-        @{ Key = 'FrameRateLimit';                     Want = '0.000000';           Label = 'In-match Unlimited' },
         @{ Key = 'AudioQualityLevel';                  Want = '0';                  Label = 'Audio Low' },
         @{ Key = 'LastConfirmedAudioQualityLevel';     Want = '0';                  Label = 'Confirmed audio Low' },
         @{ Key = 'bUseVSync';                          Want = 'False';              Label = 'VSync off' },
         @{ Key = 'PreferredFeatureLevel';              Want = 'es31';               Label = 'Performance Mode' },
-        @{ Key = 'FullscreenMode';                     Want = '0';                  Label = 'Fullscreen' },
         @{ Key = 'bUseNanite';                         Want = 'False';              Label = 'Nanite off' },
         @{ Key = 'bMotionBlur';                        Want = 'False';              Label = 'Motion blur off' },
         @{ Key = 'bUseDynamicResolution';              Want = 'False';              Label = 'Dynamic res off' },
@@ -58,10 +50,10 @@ Write-Host ""
 Write-Host "--- Power plan ---" -ForegroundColor Yellow
 $active = powercfg /getactivescheme
 Write-Host "  $active"
-if ($active -match '381b4222') {
-    Write-Host "  [OK] Balanced" -ForegroundColor Green
+if ($active -match 'Ultimate Performance') {
+    Write-Host "  [OK] Ultimate Performance" -ForegroundColor Green
 } else {
-    Write-Host "  [DIFF] Expected Balanced (381b4222...)" -ForegroundColor Yellow
+    Write-Host "  [DIFF] Expected Ultimate Performance" -ForegroundColor Yellow
 }
 
 Write-Host ""
@@ -76,12 +68,39 @@ if ($w -eq 36) {
 Write-Host ""
 Write-Host "--- QoS FN-UploadShaper ---" -ForegroundColor Yellow
 $q = Get-NetQosPolicy -Name 'FN-UploadShaper' -PolicyStore 'localhost' -ErrorAction SilentlyContinue
-if ($q -and $q.ThrottleRateAction -eq 10000000) {
-    Write-Host "  [OK] FN-UploadShaper throttle=10 Mbps" -ForegroundColor Green
+if ($q -and $q.ThrottleRateAction -eq 8000000) {
+    Write-Host "  [OK] FN-UploadShaper throttle=8 Mbps" -ForegroundColor Green
 } elseif ($q) {
-    Write-Host "  [DIFF] FN-UploadShaper throttle=$($q.ThrottleRateAction) (want 10000000)" -ForegroundColor Yellow
+    Write-Host "  [DIFF] FN-UploadShaper throttle=$($q.ThrottleRateAction) (want 8000000)" -ForegroundColor Yellow
 } else {
     Write-Host "  [MISS] FN-UploadShaper policy not found" -ForegroundColor Red
+}
+
+Write-Host ""
+Write-Host "--- Ethernet adapter ---" -ForegroundColor Yellow
+$eth = Get-NetAdapter -Physical | Where-Object { $_.InterfaceDescription -match 'Ethernet' } | Select-Object -First 1
+if ($eth) {
+    $ethChecks = @(
+        @{ Name = 'Flow Control';             Want = 'Disabled' },
+        @{ Name = 'Interrupt Moderation';     Want = 'Disabled' },
+        @{ Name = 'Energy Efficient Ethernet'; Want = 'Off' },
+        @{ Name = 'Link Speed Battery Saver'; Want = 'Disabled' }
+    )
+    $props = Get-NetAdapterAdvancedProperty -Name $eth.Name -ErrorAction SilentlyContinue
+    foreach ($c in $ethChecks) {
+        $p = $props | Where-Object { $_.DisplayName -eq $c.Name } | Select-Object -First 1
+        if ($p) {
+            if ($p.DisplayValue -eq $c.Want) {
+                Write-Host "  [OK]   $($c.Name) = $($p.DisplayValue)" -ForegroundColor Green
+            } else {
+                Write-Host "  [DIFF] $($c.Name) = $($p.DisplayValue) (want $($c.Want))" -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host "  [MISS] $($c.Name) not found" -ForegroundColor Yellow
+        }
+    }
+} else {
+    Write-Host "  [..] No physical Ethernet adapter found (skipping)" -ForegroundColor Yellow
 }
 
 Write-Host ""

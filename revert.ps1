@@ -1,4 +1,4 @@
-# revert.ps1 — undo all changes made by apply.ps1
+﻿# revert.ps1 — undo all changes made by apply.ps1
 # Usage: powershell -ExecutionPolicy Bypass -File .\revert.ps1
 #        powershell -ExecutionPolicy Bypass -File .\revert.ps1 -BackupDir .\backups\20260816-202112
 #
@@ -41,19 +41,14 @@ if ($BackupDir -and (Test-Path "$BackupDir\GameUserSettings.ini.bak")) {
     Copy-Item "$BackupDir\GameUserSettings.ini.bak" $ini -Force
     W-OK "GameUserSettings.ini restored from $BackupDir"
 } else {
-    # Revert to sane defaults if no backup
+    # Revert to sane defaults if no backup.
+    # NOTE: render scale and FrameRateLimit are not managed by apply.ps1
+    # (user preference, 2026-08-25) and are deliberately left untouched here.
     $ini = "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini"
     if (Test-Path $ini) {
         $content = Get-Content $ini -Raw
         $content = $content -replace 'LatencyTweak2=\d+', 'LatencyTweak2=1'
-        $content = $content -replace 'sg\.ResolutionQuality=\d+', 'sg.ResolutionQuality=100'
-        $content = $content -replace 'NeverUpscaledResolutionQuality=[\d.]+', 'NeverUpscaledResolutionQuality=100.000000'
-        $content = $content -replace 'DesiredScreenWidth=\d+', 'DesiredScreenWidth=1920'
-        $content = $content -replace 'DesiredScreenHeight=\d+', 'DesiredScreenHeight=1080'
-        $content = $content -replace 'LastUserConfirmedDesiredScreenWidth=\d+', 'LastUserConfirmedDesiredScreenWidth=1920'
-        $content = $content -replace 'LastUserConfirmedDesiredScreenHeight=\d+', 'LastUserConfirmedDesiredScreenHeight=1080'
         $content = $content -replace 'FrontendFrameRateLimit=\d+', 'FrontendFrameRateLimit=120'
-        $content = $content -replace 'FrameRateLimit=[\d.]+', 'FrameRateLimit=0.000000'
         $content = $content -replace 'AudioQualityLevel=\d+', 'AudioQualityLevel=1'
         $content = $content -replace 'LastConfirmedAudioQualityLevel=\d+', 'LastConfirmedAudioQualityLevel=1'
         [System.IO.File]::WriteAllText($ini, $content, [System.Text.UTF8Encoding]::new($false))
@@ -140,6 +135,33 @@ if ($wifiAdapter) {
     }
 } else {
     W-INFO "No Wi-Fi adapter found (skipping)"
+}
+
+Write-Host ""
+
+# ============================================================
+# PART 5b: Ethernet adapter -> pre-change state
+# ============================================================
+Write-Host "--- Part 5b: Ethernet adapter -> defaults ---" -ForegroundColor Yellow
+
+$ethAdapter = Get-NetAdapter -Physical | Where-Object { $_.InterfaceDescription -match 'Ethernet' } | Select-Object -First 1
+if (-not $ethAdapter) {
+    W-INFO "No physical Ethernet adapter found (skipping)"
+} elseif ($BackupDir -and (Test-Path "$BackupDir\ethernet-adapter-before.csv")) {
+    # Restore exactly what backup.ps1 captured — do not guess driver defaults.
+    $rows = Import-Csv "$BackupDir\ethernet-adapter-before.csv"
+    foreach ($r in $rows) {
+        try {
+            Set-NetAdapterAdvancedProperty -Name $ethAdapter.Name -DisplayName $r.DisplayName -DisplayValue $r.DisplayValue -ErrorAction Stop
+            W-OK "$($r.DisplayName) -> $($r.DisplayValue)"
+        } catch {
+            W-INFO "$($r.DisplayName): $($_.Exception.Message)"
+        }
+        Start-Sleep -Milliseconds 300
+    }
+} else {
+    W-INFO "No ethernet-adapter-before.csv in backup dir — run backup.ps1 first."
+    W-INFO "Skipping Ethernet revert (refusing to guess driver defaults)."
 }
 
 Write-Host ""

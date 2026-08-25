@@ -1,4 +1,4 @@
-# apply.ps1 — apply Fortnite latency + FPS tweaks
+﻿# apply.ps1 — apply Fortnite latency + FPS tweaks
 # Requires: Administrator (for registry, power plan, QoS, adapter changes)
 # Usage: Right-click -> Run with PowerShell, or: powershell -ExecutionPolicy Bypass -File .\apply.ps1
 #
@@ -14,6 +14,7 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 function W($s) { Write-Host $s }
 function W-OK($s) { Write-Host "  [OK] $s" -ForegroundColor Green }
 function W-FAIL($s) { Write-Host "  [FAIL] $s" -ForegroundColor Red }
+function W-INFO($s) { Write-Host "  [..] $s" -ForegroundColor Yellow }
 
 Write-Host ""
 Write-Host "=== Fortnite Latency + FPS Tweaks ===" -ForegroundColor Cyan
@@ -48,28 +49,14 @@ if (-not (Test-Path $ini)) {
     $content = $content -replace 'LatencyTweak2=\d+', 'LatencyTweak2=1'
     W-OK "LatencyTweak2=1 (Reflex On, not On+Boost)"
 
-    # 3D Resolution 100% — sg.ResolutionQuality=100
-    $content = $content -replace 'sg\.ResolutionQuality=\d+', 'sg.ResolutionQuality=100'
-    W-OK "sg.ResolutionQuality=100 (3D Resolution 100%)"
-
-    # NeverUpscaledResolutionQuality=100
-    $content = $content -replace 'NeverUpscaledResolutionQuality=[\d.]+', 'NeverUpscaledResolutionQuality=100.000000'
-    W-OK "NeverUpscaledResolutionQuality=100.000000"
-
-    # DesiredScreenWidth/Height = 1920x1080 (100% of 1080p)
-    $content = $content -replace 'DesiredScreenWidth=\d+', 'DesiredScreenWidth=1920'
-    $content = $content -replace 'DesiredScreenHeight=\d+', 'DesiredScreenHeight=1080'
-    $content = $content -replace 'LastUserConfirmedDesiredScreenWidth=\d+', 'LastUserConfirmedDesiredScreenWidth=1920'
-    $content = $content -replace 'LastUserConfirmedDesiredScreenHeight=\d+', 'LastUserConfirmedDesiredScreenHeight=1080'
-    W-OK "DesiredScreenWidth/Height=1920x1080 (100% render)"
+    # Render scale and in-match FrameRateLimit are NOT managed here (user
+    # preference, 2026-08-25): sg.ResolutionQuality, NeverUpscaled,
+    # DesiredScreenWidth/Height, LastUserConfirmed*, FrameRateLimit are left
+    # exactly as the game/user set them.
 
     # Frontend (lobby) frame cap = 60 (was 120 — heat saving, does NOT affect in-match)
     $content = $content -replace 'FrontendFrameRateLimit=\d+', 'FrontendFrameRateLimit=60'
     W-OK "FrontendFrameRateLimit=60 (lobby cap, heat saving)"
-
-    # FrameRateLimit = 0 (Unlimited in-match — best for latency)
-    $content = $content -replace 'FrameRateLimit=[\d.]+', 'FrameRateLimit=0.000000'
-    W-OK "FrameRateLimit=0.000000 (Unlimited in-match)"
 
     # Audio Quality = Low (saves ~1,800 CPU-sec of audiodg time)
     $content = $content -replace 'AudioQualityLevel=\d+', 'AudioQualityLevel=0'
@@ -84,24 +71,57 @@ if (-not (Test-Path $ini)) {
 Write-Host ""
 
 # ============================================================
-# PART 2: Power plan -> Balanced + ASPM off + Wireless max perf
+# PART 2: Power plan -> Ultimate Performance + ASPM off + PERFBOOSTMODE 4
 # ============================================================
-Write-Host "--- Part 2: Power plan -> Balanced ---" -ForegroundColor Yellow
+Write-Host "--- Part 2: Power plan -> Ultimate Performance ---" -ForegroundColor Yellow
 
-$balanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
+# Locate the machine's Ultimate Performance instance (instance GUID varies
+# per machine; the template GUID below is Microsoft's documented default).
+$upTemplate = 'e9a42b02-d5df-448d-aa00-03f14749eb61'
 $subPci   = '501a4d13-42af-4429-9fd1-a8218c268e20'
 $aspm     = 'ee12f906-d277-404b-b6da-e5fa1a576df5'
 $subWifi  = '19cbb8fa-5279-450e-9fac-8a3d5fedd0c1'
 $wifiPwr  = '12bbebe6-58d6-4636-95bb-3217ef867c1a'
+# GUIDs read from `powercfg /query SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE`
+# on DESKTOP-74JD88I, 2026-08-19 (SUB_PROCESSOR / PERFBOOSTMODE aliases).
+$subProc   = '54533251-82be-4824-96c1-47b60b740d00'
+$perfBoost = 'be337238-0d82-4146-a960-4f3749d470c7'
 
-powercfg /setacvalueindex $balanced $subPci $aspm 0
-powercfg /setdcvalueindex $balanced $subPci $aspm 0
-powercfg /setacvalueindex $balanced $subWifi $wifiPwr 0
-powercfg /setdcvalueindex $balanced $subWifi $wifiPwr 0
-powercfg /setactive $balanced
+$upPlan = Get-CimInstance -Namespace root\cimv2\power -ClassName Win32_PowerPlan -ErrorAction SilentlyContinue |
+    Where-Object { $_.ElementName -eq 'Ultimate Performance' } | Select-Object -First 1
+if ($upPlan) {
+    $plan = $upPlan.InstanceID -replace '^Microsoft:PowerPlan', ''
+} else {
+    powercfg /duplicatescheme $upTemplate | Out-Null
+    $upPlan = Get-CimInstance -Namespace root\cimv2\power -ClassName Win32_PowerPlan |
+        Where-Object { $_.ElementName -eq 'Ultimate Performance' } | Select-Object -First 1
+    if (-not $upPlan) { W-FAIL "Could not find or create Ultimate Performance plan"; return }
+    $plan = $upPlan.InstanceID -replace '^Microsoft:PowerPlan', ''
+    W-INFO "Ultimate Performance created from template ($plan)"
+}
+
+powercfg /setacvalueindex $plan $subPci $aspm 0
+powercfg /setdcvalueindex $plan $subPci $aspm 0
+powercfg /setacvalueindex $plan $subWifi $wifiPwr 0
+powercfg /setdcvalueindex $plan $subWifi $wifiPwr 0
+
+# PERFBOOSTMODE 4 (Efficient Aggressive) on Ultimate Performance.
+# The 2026-08-12 A/B test in pc-tweaks\clean-baseline-20260812-1622\CPU-GPU-RESULTS.md
+# measured Efficient Aggressive on Ultimate Performance at +26% FPS vs stock.
+# Earlier versions of this script activated Balanced instead; that reverted the
+# desktop to a non-benchmarked plan and silently dropped the boost setting.
+powercfg /setacvalueindex $plan $subProc $perfBoost 4
+powercfg /setdcvalueindex $plan $subProc $perfBoost 4
+
+powercfg /setactive $plan
 $active = powercfg /getactivescheme
 W-OK "Power plan: $active"
 W-OK "  PCIe ASPM off (AC+DC), Wireless max perf (AC+DC)"
+
+$pbm = (powercfg /query $plan $subProc $perfBoost |
+    Select-String 'Current AC Power Setting Index')
+if ($pbm -match '0x00000004') { W-OK "  PERFBOOSTMODE=4 (Efficient Aggressive)" }
+else { W-FAIL "  PERFBOOSTMODE not 4: $($pbm -replace '.*Index:\s*','')" }
 
 Write-Host ""
 
@@ -117,15 +137,23 @@ W-OK "Win32PrioritySeparation=$w (was 38 stock; 36 = FrameSync best 1% lows)"
 Write-Host ""
 
 # ============================================================
-# PART 4: QoS upload shaper (bufferbloat fix) — 10 Mbps cap
+# PART 4: QoS upload shaper (bufferbloat fix) — 8 Mbps cap
 # ============================================================
-Write-Host "--- Part 4: QoS upload shaper (10 Mbps) ---" -ForegroundColor Yellow
+Write-Host "--- Part 4: QoS upload shaper (8 Mbps) ---" -ForegroundColor Yellow
+
+# Cap must sit BELOW the line's real upstream (~8.8 Mbps measured on
+# DESKTOP-74JD88I, 2026-08-25: raw Cloudflare upload 1,102,907 B/s unshaped).
+# The old 10 Mbps cap was ABOVE the line rate, so it never engaged and
+# bufferbloat survived: ping during upload averaged 55ms (spikes 124ms).
+# At 8 Mbps the queue forms in Windows' scheduler instead of the modem
+# buffer: ping during full upload load measured 21ms avg / 28ms max.
+$upCap = 8000000
 
 Remove-NetQosPolicy -Name 'FN-UploadShaper' -PolicyStore 'localhost' -Confirm:$false -ErrorAction SilentlyContinue
-New-NetQosPolicy -Name 'FN-UploadShaper' -Default -ThrottleRateActionBitsPerSecond 10000000 -PolicyStore 'localhost' | Out-Null
+New-NetQosPolicy -Name 'FN-UploadShaper' -Default -ThrottleRateActionBitsPerSecond $upCap -PolicyStore 'localhost' | Out-Null
 $q = Get-NetQosPolicy -Name 'FN-UploadShaper' -PolicyStore 'localhost'
-W-OK "FN-UploadShaper: ThrottleRateAction=$($q.ThrottleRateAction) bits/s (10 Mbps cap)"
-W-OK "  Prevents cable-modem upstream buffer from spiking ping 30->120ms"
+W-OK "FN-UploadShaper: ThrottleRateAction=$($q.ThrottleRateAction) bits/s (8 Mbps cap)"
+W-OK "  Prevents modem upstream buffer bloat (measured: 55ms -> 21ms under load)"
 
 Write-Host ""
 
@@ -149,6 +177,31 @@ if (-not $wifiAdapter) {
     foreach ($t in $targets) {
         try {
             Set-NetAdapterAdvancedProperty -Name $wifiName -DisplayName $t.Name -DisplayValue $t.Value -ErrorAction Stop
+            W-OK "$($t.Name) -> $($t.Value)"
+        } catch {
+            W-FAIL "$($t.Name): $($_.Exception.Message)"
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+# --- Ethernet (wired desktops) ---
+# Display names/values taken verbatim from Intel I219-V advanced properties
+# on DESKTOP-74JD88I, 2026-08-25. Fail-soft per property: names vary by
+# driver version, and a missing one must not abort the run.
+$ethAdapter = Get-NetAdapter -Physical | Where-Object { $_.InterfaceDescription -match 'Ethernet' } | Select-Object -First 1
+if (-not $ethAdapter) {
+    W-INFO "No physical Ethernet adapter found (skipping Ethernet tweaks)"
+} else {
+    $ethTargets = @(
+        @{ Name = 'Flow Control';             Value = 'Disabled' },
+        @{ Name = 'Interrupt Moderation';     Value = 'Disabled' },
+        @{ Name = 'Energy Efficient Ethernet'; Value = 'Off' },
+        @{ Name = 'Link Speed Battery Saver'; Value = 'Disabled' }
+    )
+    foreach ($t in $ethTargets) {
+        try {
+            Set-NetAdapterAdvancedProperty -Name $ethAdapter.Name -DisplayName $t.Name -DisplayValue $t.Value -ErrorAction Stop
             W-OK "$($t.Name) -> $($t.Value)"
         } catch {
             W-FAIL "$($t.Name): $($_.Exception.Message)"

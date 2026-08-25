@@ -1,4 +1,4 @@
-# backup.ps1 — capture pre-change state before applying tweaks
+﻿# backup.ps1 — capture pre-change state before applying tweaks
 # Run this FIRST. Creates a timestamped backup folder with everything needed to revert.
 
 $ErrorActionPreference = 'Continue'
@@ -25,6 +25,14 @@ Write-Host "  Exporting Wi-Fi adapter properties..." -NoNewline
 $wifi = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match 'AX201|Wi-Fi' } | Select-Object -First 1
 if ($wifi) {
     Get-NetAdapterAdvancedProperty -Name $wifi.Name | Select-Object DisplayName, DisplayValue, RegistryKeyword, RegistryValue | Export-Csv "$dest\wifi-adapter-before.csv" -NoTypeInformation
+}
+Write-Host " done"
+
+# Ethernet adapter properties (revert.ps1 restores from this CSV)
+Write-Host "  Exporting Ethernet adapter properties..." -NoNewline
+$eth = Get-NetAdapter -Physical | Where-Object { $_.InterfaceDescription -match 'Ethernet' } | Select-Object -First 1
+if ($eth) {
+    Get-NetAdapterAdvancedProperty -Name $eth.Name | Select-Object DisplayName, DisplayValue, RegistryKeyword, RegistryValue | Export-Csv "$dest\ethernet-adapter-before.csv" -NoTypeInformation
 }
 Write-Host " done"
 

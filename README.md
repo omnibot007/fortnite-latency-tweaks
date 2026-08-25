@@ -14,8 +14,6 @@ Three categories of tweaks, all measured on the target hardware:
 | Setting | Value | Why |
 |---|---|---|
 | NVIDIA Reflex | On (`LatencyTweak2=1`) | **Not** On+Boost. Boost adds ~5°C on single-fan GPUs — ruled out by benchmark testing. |
-| 3D Resolution | 100% (`sg.ResolutionQuality=100`) | Below 100% blurs enemy models for minimal FPS gain. GPU headroom pays for full res. |
-| Frame Rate Limit | Unlimited (`FrameRateLimit=0`) | Measured best for input latency. The renderer is already CPU-bound — a cap doesn't help. |
 | Lobby Frame Cap | 60 (`FrontendFrameRateLimit=60`) | Halved from 120. Free heat saving on the lobby/menu. Does NOT affect in-match FPS. |
 | Audio Quality | Low (`AudioQualityLevel=0`) | Saves ~1,800 CPU-sec of audiodg time per session. Trade: reduced footstep clarity. |
 | VSync | Off | Input latency. |
@@ -25,13 +23,15 @@ Three categories of tweaks, all measured on the target hardware:
 | Anti-Aliasing | Disabled | Performance Mode forces this; confirmed. |
 | All quality groups | Low (0) | Shadows, textures, effects, foliage, view distance — all 0. |
 
+Not managed by `apply.ps1` (user preference, 2026-08-25): render scale (`sg.ResolutionQuality`, `NeverUpscaledResolutionQuality`, `DesiredScreenWidth/Height`) and in-match `FrameRateLimit` are left exactly as set in-game.
+
 ### 2. Windows system-level
 
 | Setting | Value | Why |
 |---|---|---|
-| Power plan | **Balanced** (+ PCIe ASPM off, Wireless max perf) | Counterintuitive but measured: Ultimate Performance was crippling the GPU (23W power cage) and CPU. Switching to Balanced restored full 50W/P0 GPU power AND cut ping max from 241ms to 25ms. |
+| Power plan | **Ultimate Performance** (+ PCIe ASPM off, PERFBOOSTMODE=4, Wireless max perf) | Per-machine decision. On the ThinkPad P15 (thermally constrained), Balanced measured better — Ultimate Performance caged the GPU at 23W. On DESKTOP-74JD88I, the 2026-08-12 A/B test measured Efficient Aggressive boost on Ultimate Performance at +26% FPS. The script now targets Ultimate Performance on whichever machine it runs; check your own benchmarks before trusting either way. |
 | `Win32PrioritySeparation` | 36 (registry DWORD) | Stock is 38. FrameSync Labs measured best 1% lows at 36 using LDAT/CapFrameX across 20 passes. No restart required. |
-| QoS upload shaper | 10 Mbps cap (`FN-UploadShaper`) | Bufferbloat fix. Cable modems have large upstream buffers that spike ping from 30ms to 120ms during any background upload. Capping at 10 Mbps (below typical upload bandwidth) keeps the queue empty. |
+| QoS upload shaper | 8 Mbps cap (`FN-UploadShaper`) | Bufferbloat fix. Cable modems have large upstream buffers that spike ping during any background upload. Measured on DESKTOP-74JD88I (2026-08-25): raw upstream ~8.8 Mbps; at 10 Mbps the cap never engaged and ping under upload load hit 55ms avg / 124ms spikes. At 8 Mbps it holds 21ms avg / 28ms max. Cap must sit below the line rate — re-measure if your connection changes. |
 | Audio ducking off | `UserDuckingPreference=3` | Stops Windows from dropping game audio volume 80% when voice chat is active. Footsteps survive voice chat. Independently confirmed by MaxxTopia's efficacy audit. |
 | Power throttling off | `PowerThrottlingOff=1` | Prevents Windows from throttling background processes in a way that can cause stutter when they wake up. |
 | StickyKeys off | `StickyKeys\Flags=506` | Prevents StickyKeys from interrupting gameplay if you hit Shift 5x. Match-ending input interruption prevention. |
@@ -92,8 +92,8 @@ powershell -ExecutionPolicy Bypass -File .\revert.ps1 -BackupDir .\backups\<time
 
 - **Close Fortnite and the Epic Games Launcher before applying.** Fortnite owns `GameUserSettings.ini` and will overwrite INI edits on launch (cloud sync). After applying, launch the game and verify in Settings -> Video that the values stuck.
 - **Replays cannot be disabled via INI.** The replay settings (`bRecordReplays`, `bRecordLargeTeamReplays`, `bUsePreloadedReplays`) are absent from `GameUserSettings.ini`. Set them in-game: Settings -> Game UI -> Replays -> Off.
-- **The power plan change is the most counterintuitive part.** Most guides say "use Ultimate Performance for gaming." On this hardware (and likely other thermally-constrained laptops), Ultimate Performance caused the GPU to lock to 23W instead of its 50W cap. Balanced fixed it. **Test this on your machine — your mileage may vary.**
-- **The QoS shaper cap (10 Mbps) is tuned for Comcast cable upload.** If your upload bandwidth is different, adjust the value in `apply.ps1` (`ThrottleRateActionBitsPerSecond`). Set it to ~90-95% of your measured upload speed.
+- **The power plan is a per-machine decision.** On the thermally-constrained ThinkPad P15, Ultimate Performance caged the GPU at 23W and Balanced measured better. On DESKTOP-74JD88I (desktop), the 2026-08-12 A/B test measured +26% FPS with Efficient Aggressive boost on Ultimate Performance. `apply.ps1` targets Ultimate Performance; benchmark your own machine before trusting it.
+- **The QoS shaper cap (8 Mbps) is tuned to the measured upstream on DESKTOP-74JD88I (~8.8 Mbps raw, 2026-08-25).** If your upload bandwidth is different, adjust `$upCap` in `apply.ps1`. Set it to ~90% of your measured upload speed — a cap at or above the line rate does nothing and bufferbloat survives.
 
 ## What was explicitly rejected (and why)
 
