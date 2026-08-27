@@ -75,8 +75,10 @@ Write-Host ""
 # ============================================================
 Write-Host "--- Part 2: Power plan -> Ultimate Performance ---" -ForegroundColor Yellow
 
-# Locate the machine's Ultimate Performance instance (instance GUID varies
-# per machine; the template GUID below is Microsoft's documented default).
+# Locate the machine's Ultimate Performance plan by parsing powercfg /list
+# (WMI root\cimv2\power proved unreliable here; powercfg is the robust path).
+# Instance GUID varies per machine; the template GUID below is Microsoft's
+# documented default.
 $upTemplate = 'e9a42b02-d5df-448d-aa00-03f14749eb61'
 $subPci   = '501a4d13-42af-4429-9fd1-a8218c268e20'
 $aspm     = 'ee12f906-d277-404b-b6da-e5fa1a576df5'
@@ -87,16 +89,18 @@ $wifiPwr  = '12bbebe6-58d6-4636-95bb-3217ef867c1a'
 $subProc   = '54533251-82be-4824-96c1-47b60b740d00'
 $perfBoost = 'be337238-0d82-4146-a960-4f3749d470c7'
 
-$upPlan = Get-CimInstance -Namespace root\cimv2\power -ClassName Win32_PowerPlan -ErrorAction SilentlyContinue |
-    Where-Object { $_.ElementName -eq 'Ultimate Performance' } | Select-Object -First 1
-if ($upPlan) {
-    $plan = $upPlan.InstanceID -replace '^Microsoft:PowerPlan', ''
-} else {
+function Find-UpPlan {
+    # -First 1: multiple duplicate UP plans exist on this machine; an array
+    # LHS makes -match filter instead of populating $Matches.
+    $line = (powercfg /list | Select-String 'Ultimate Performance' | Select-Object -First 1).ToString()
+    if ($line -match '([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})') { $Matches[1] } else { $null }
+}
+
+$plan = Find-UpPlan
+if (-not $plan) {
     powercfg /duplicatescheme $upTemplate | Out-Null
-    $upPlan = Get-CimInstance -Namespace root\cimv2\power -ClassName Win32_PowerPlan |
-        Where-Object { $_.ElementName -eq 'Ultimate Performance' } | Select-Object -First 1
-    if (-not $upPlan) { W-FAIL "Could not find or create Ultimate Performance plan"; return }
-    $plan = $upPlan.InstanceID -replace '^Microsoft:PowerPlan', ''
+    $plan = Find-UpPlan
+    if (-not $plan) { W-FAIL "Could not find or create Ultimate Performance plan"; return }
     W-INFO "Ultimate Performance created from template ($plan)"
 }
 
